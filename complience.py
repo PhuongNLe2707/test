@@ -1,9 +1,14 @@
 from transformers import Qwen3VLMoeForConditionalGeneration, AutoProcessor
+import torch
+print(torch.version.cuda) 
 
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 # default: Load the model on the available device(s)
 model = Qwen3VLMoeForConditionalGeneration.from_pretrained(
-    "Qwen/Qwen3-VL-30B-A3B-Thinking", dtype="auto", device_map="auto"
-)
+    "Qwen/Qwen3-VL-30B-A3B-Thinking",
+    torch_dtype=torch.float16,   # or bfloat16 if your GPU supports it
+).to(device)
+
 
 processor = AutoProcessor.from_pretrained("Qwen/Qwen3-VL-30B-A3B-Thinking")
 
@@ -25,11 +30,19 @@ inputs = processor.apply_chat_template(
 )
 
 # Inference: Generation of the output
-generated_ids = model.generate(**inputs, max_new_tokens=128)
+inputs = {k: v.to(device) for k, v in inputs.items()}
+
+with torch.no_grad():
+    generated_ids = model.generate(
+        **inputs,
+        max_new_tokens=128,
+    )
+    
 generated_ids_trimmed = [
     out_ids[len(in_ids) :] for in_ids, out_ids in zip(inputs.input_ids, generated_ids)
 ]
 output_text = processor.batch_decode(
     generated_ids_trimmed, skip_special_tokens=True, clean_up_tokenization_spaces=False
 )
+
 print(output_text)
